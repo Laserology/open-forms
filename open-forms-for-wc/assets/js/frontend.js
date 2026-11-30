@@ -14,11 +14,27 @@
 	var getScope = function ($target) {
 		var $scope = $target.closest('.product');
 
-		if (!$scope.length) {
-			$scope = $target;
+		if ($scope.length) {
+			return $scope;
 		}
 
-		return $scope;
+		// Block themes have no .product wrapper, so climb to the nearest ancestor
+		// that holds the variation groups.
+		var $node = $target;
+
+		while (
+			$node.length &&
+			'BODY' !== $node[0].nodeName &&
+			!$node.find('.openforms-variation-fields').length
+		) {
+			$node = $node.parent();
+		}
+
+		if ($node.length && 'BODY' !== $node[0].nodeName) {
+			return $node;
+		}
+
+		return $target;
 	};
 
 	var toggleFields = function ($scope, variationId) {
@@ -29,6 +45,41 @@
 				.find('.openforms-variation-fields[data-variation-id="' + variationId + '"]')
 				.show();
 		}
+	};
+
+	// Block-rendered fields can sit outside the add to cart form, so point them
+	// at it with the form attribute. This is what carries file inputs through POST.
+	var associateFieldsWithForm = function () {
+		var $fields = $('.wp-block-openforms-wc-product-preview');
+
+		if (!$fields.length) {
+			return;
+		}
+
+		var $form = $fields.closest('form').first();
+
+		if (!$form.length) {
+			$form = $(
+				'form.wp-block-add-to-cart-with-options, .wp-block-add-to-cart-with-options form, form.cart, form.variations_form'
+			).first();
+		}
+
+		if (!$form.length) {
+			return;
+		}
+
+		if (!$form.attr('id')) {
+			$form.attr('id', 'openforms-add-to-cart-form');
+		}
+
+		var formId = $form.attr('id');
+		var formElement = $form.get(0);
+
+		$fields.find('input, select, textarea').each(function () {
+			if (this.form !== formElement) {
+				this.setAttribute('form', formId);
+			}
+		});
 	};
 
 	// The hidden input that holds the current variation id. The classic form
@@ -128,6 +179,8 @@
 
 	// Show fields for whatever variation is already selected on load.
 	$(function () {
+		associateFieldsWithForm();
+
 		$('form').each(function () {
 			var $form = $(this);
 			var variationId = readVariationId($form);

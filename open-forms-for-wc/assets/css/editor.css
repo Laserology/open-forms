@@ -1,0 +1,14 @@
+/**
+ * OpenForms product form preview (editor only).
+ *
+ * Reuses frontend.css so the preview matches the storefront; these rules just
+ * make the controls inert.
+ */
+
+.wp-block-openforms-wc-product-preview {
+	box-sizing: border-box;
+}
+
+.openforms-preview .openforms-input {
+	pointer-events: none;
+}

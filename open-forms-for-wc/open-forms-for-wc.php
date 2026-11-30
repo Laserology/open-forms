@@ -4,7 +4,7 @@
  * Plugin URI: https://github.com/Laserology/open-forms/
  * Description: Product option forms for WooCommerce. Adds configurable fields to products and variations, carries the answers through the cart, and stores them on the order. Requires OpenForms. Not affiliated with or endorsed by WooCommerce or Automattic.
  * License: GPL v2 or later
- * Version: 1.0.0
+ * Version: 1.1.6
  * Author: Laserology
  * Author URI: https://laserology.net/
  * Requires Plugins: woocommerce, open-forms
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 if ( ! defined( 'OPENFORMS_WC_VERSION' ) ) {
-	define( 'OPENFORMS_WC_VERSION', '1.0.0' );
+	define( 'OPENFORMS_WC_VERSION', '1.1.6' );
 }
 if ( ! defined( 'OPENFORMS_WC_FILE' ) ) {
 	define( 'OPENFORMS_WC_FILE', __FILE__ );
