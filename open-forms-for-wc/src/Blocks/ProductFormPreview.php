@@ -157,7 +157,7 @@ class ProductFormPreview {
 			'openforms-wc-editor',
 			'openformsWcPreview',
 			array(
-				'fieldTypes' => $this->field_types(),
+				'fieldTypes' => FieldHelpers::types_for_js(),
 			)
 		);
 	}
@@ -175,26 +175,6 @@ class ProductFormPreview {
 
 		wp_enqueue_style( 'openforms-wc-frontend', OPENFORMS_WC_URL . 'assets/css/frontend.css', array(), OPENFORMS_WC_VERSION );
 		wp_enqueue_style( 'openforms-wc-editor', OPENFORMS_WC_URL . 'assets/css/editor.css', array( 'openforms-wc-frontend' ), OPENFORMS_WC_VERSION );
-	}
-
-	/**
-	 * The field types the variant picker offers.
-	 *
-	 * @return array
-	 */
-	private function field_types(): array {
-		$types = array();
-
-		foreach ( FieldHelpers::types() as $slug => $config ) {
-			$types[] = array(
-				'value' => $slug,
-				'label' => $config['label'],
-				// So custom types added through the filter preview correctly.
-				'input' => $config['input'],
-			);
-		}
-
-		return $types;
 	}
 
 	/**

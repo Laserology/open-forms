@@ -36,26 +36,40 @@ class ProductFields {
 		$clean = array();
 
 		foreach ( $fields as $field ) {
-			$name = isset( $field['name'] ) ? sanitize_text_field( $field['name'] ) : '';
-			$type = isset( $field['type'] ) && isset( FieldHelpers::types()[ $field['type'] ] ) ? $field['type'] : 'text';
-			$key  = isset( $field['key'] ) ? $field['key'] : sanitize_title( $name );
-
-			if ( '' === $name ) {
+			if ( ! is_array( $field ) ) {
 				continue;
 			}
 
-			$options = 'select' === $type ? FieldHelpers::options( isset( $field['options'] ) ? $field['options'] : array() ) : array();
+			$key     = isset( $field['key'] ) ? (string) $field['key'] : sanitize_title( isset( $field['name'] ) ? $field['name'] : '' );
+			$cleaned = self::clean( $field, $key );
 
-			$clean[ $key ] = array(
-				'key'      => $key,
-				'name'     => $name,
-				'type'     => $type,
-				'required' => ! empty( $field['required'] ),
-				'options'  => $options,
-				'default'  => FieldHelpers::sanitize_default( $type, isset( $field['default'] ) ? $field['default'] : '', $options ),
-			);
+			if ( '' !== $cleaned['name'] ) {
+				$clean[ $key ] = $cleaned;
+			}
 		}
 
 		return $clean;
+	}
+
+	/**
+	 * Normalise one stored or submitted field definition.
+	 *
+	 * @param array  $field Field definition.
+	 * @param string $key   Field key.
+	 * @return array
+	 */
+	public static function clean( array $field, string $key ): array {
+		$name    = isset( $field['name'] ) ? sanitize_text_field( $field['name'] ) : '';
+		$type    = isset( $field['type'] ) && is_string( $field['type'] ) && isset( FieldHelpers::types()[ $field['type'] ] ) ? $field['type'] : 'text';
+		$options = 'select' === $type ? FieldHelpers::options( isset( $field['options'] ) ? $field['options'] : array() ) : array();
+
+		return array(
+			'key'      => $key,
+			'name'     => $name,
+			'type'     => $type,
+			'required' => ! empty( $field['required'] ),
+			'options'  => $options,
+			'default'  => FieldHelpers::sanitize_default( $type, isset( $field['default'] ) ? $field['default'] : '', $options ),
+		);
 	}
 }

@@ -1,8 +1,7 @@
 <?php
 /**
- * Cleanup: deletes uploaded files that are no longer referenced anywhere once
- * their cart item is removed or their order is deleted, so orphaned uploads do
- * not pile up in the private storage folder.
+ * Cleanup: deletes uploads once their cart item is removed or their order is
+ * deleted, so orphaned uploads do not pile up in the private folder.
  */
 
 namespace OpenFormsWooCommerce\Services;
@@ -54,19 +53,11 @@ class Cleanup {
 	 * @param \WC_Cart $cart          Cart object.
 	 */
 	public function cleanup_cart_item( string $cart_item_key, \WC_Cart $cart ): void {
-		if ( ! is_object( $cart ) ) {
-			return;
+		$tokens = $this->cart_tokens( $cart_item_key, $cart );
+
+		if ( $tokens ) {
+			$this->queue( $tokens );
 		}
-
-		$cart_contents = $cart->get_cart();
-
-		if ( empty( $cart_contents[ $cart_item_key ]['openforms_data'] ) ) {
-			return;
-		}
-
-		$data = DataHelpers::decode( $cart_contents[ $cart_item_key ]['openforms_data'] );
-
-		$this->queue( DataHelpers::file_tokens( $data ) );
 	}
 
 	/**
@@ -76,19 +67,32 @@ class Cleanup {
 	 * @param \WC_Cart $cart          Cart object.
 	 */
 	public function restore_cart_item( string $cart_item_key, \WC_Cart $cart ): void {
+		$tokens = $this->cart_tokens( $cart_item_key, $cart );
+
+		if ( $tokens ) {
+			$this->unqueue( $tokens );
+		}
+	}
+
+	/**
+	 * The file tokens carried by one cart item.
+	 *
+	 * @param string   $cart_item_key Cart item key.
+	 * @param \WC_Cart $cart          Cart object.
+	 * @return array
+	 */
+	private function cart_tokens( string $cart_item_key, \WC_Cart $cart ): array {
 		if ( ! is_object( $cart ) ) {
-			return;
+			return array();
 		}
 
-		$cart_contents = $cart->get_cart();
+		$contents = $cart->get_cart();
 
-		if ( empty( $cart_contents[ $cart_item_key ]['openforms_data'] ) ) {
-			return;
+		if ( empty( $contents[ $cart_item_key ]['openforms_data'] ) ) {
+			return array();
 		}
 
-		$data = DataHelpers::decode( $cart_contents[ $cart_item_key ]['openforms_data'] );
-
-		$this->unqueue( DataHelpers::file_tokens( $data ) );
+		return DataHelpers::file_tokens( DataHelpers::decode( $contents[ $cart_item_key ]['openforms_data'] ) );
 	}
 
 	/**
@@ -98,7 +102,7 @@ class Cleanup {
 	public function cleanup_emptied_cart(): void {
 		foreach ( $this->queued() as $token ) {
 			if ( ! $this->token_in_orders( $token ) ) {
-				$this->delete_file( $token );
+				FieldHelpers::delete_file( $token );
 			}
 		}
 
@@ -139,7 +143,7 @@ class Cleanup {
 
 		foreach ( array_unique( $tokens ) as $token ) {
 			if ( ! $this->token_in_orders( $token, $exclude ) ) {
-				$this->delete_file( $token );
+				FieldHelpers::delete_file( $token );
 			}
 		}
 	}
@@ -256,16 +260,5 @@ class Cleanup {
 		}
 
 		return (bool) $found;
-	}
-
-	/**
-	 * Delete the stored file(s) for a token.
-	 *
-	 * @param string $token File token.
-	 */
-	private function delete_file( string $token ): void {
-		foreach ( FieldHelpers::files_for_token( $token ) as $file ) {
-			unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-		}
 	}
 }

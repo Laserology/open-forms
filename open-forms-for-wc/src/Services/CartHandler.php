@@ -183,7 +183,7 @@ class CartHandler {
 		foreach ( DataHelpers::decode( $cart_item['openforms_data'] ) as $entry ) {
 			$item_data[] = array(
 				'key'   => $entry['field_name'],
-				'value' => 'file' === $entry['type'] ? DataHelpers::render_file( $entry ) : esc_html( $entry['value'] ),
+				'value' => DataHelpers::render_entry( $entry ),
 			);
 		}
 

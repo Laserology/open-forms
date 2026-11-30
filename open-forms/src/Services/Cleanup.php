@@ -1,8 +1,7 @@
 <?php
 /**
- * Cleanup: deletes uploaded files that are no longer referenced anywhere once
- * their quote is deleted, and sweeps up orphaned uploads that no longer belong
- * to a quote or another active module.
+ * Cleanup: deletes uploads whose quote was deleted and sweeps orphans no
+ * module references.
  */
 
 namespace OpenForms\Services;
@@ -59,13 +58,13 @@ class Cleanup {
 			// Older quotes stored a flat list of files; newer ones group them
 			// by the field that received them.
 			if ( isset( $group['file_key'] ) ) {
-				$this->delete_file( $group['file_key'] );
+				FieldHelpers::delete_file( $group['file_key'] );
 				continue;
 			}
 
 			foreach ( $group as $file ) {
 				if ( is_array( $file ) && ! empty( $file['file_key'] ) ) {
-					$this->delete_file( $file['file_key'] );
+					FieldHelpers::delete_file( $file['file_key'] );
 				}
 			}
 		}
@@ -107,11 +106,11 @@ class Cleanup {
 
 			$token = $parts[0];
 
-			if ( $this->token_in_quotes( $token ) || $this->file_token_in_use( $token ) ) {
+			if ( QuoteHandler::quote_id_for_token( $token ) > 0 || $this->file_token_in_use( $token ) ) {
 				continue;
 			}
 
-			$this->delete_file( $token );
+			FieldHelpers::delete_file( $token );
 		}
 	}
 
@@ -130,26 +129,6 @@ class Cleanup {
 	}
 
 	/**
-	 * Whether a quote still references the file token.
-	 *
-	 * @param string $token File token.
-	 * @return bool
-	 */
-	private function token_in_quotes( string $token ): bool {
-		global $wpdb;
-
-		$found = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			$wpdb->prepare(
-				"SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_value LIKE %s LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				QuoteHandler::FILE_META,
-				'%' . $wpdb->esc_like( $token ) . '%'
-			)
-		);
-
-		return (bool) $found;
-	}
-
-	/**
 	 * Whether another module still references the file token (for example, a
 	 * WooCommerce order line item provided by the companion plugin).
 	 *
@@ -164,16 +143,5 @@ class Cleanup {
 		 * @param string $token  File token.
 		 */
 		return (bool) apply_filters( 'openforms_file_token_in_use', false, $token );
-	}
-
-	/**
-	 * Delete the stored file(s) for a token.
-	 *
-	 * @param string $token File token.
-	 */
-	private function delete_file( string $token ): void {
-		foreach ( FieldHelpers::files_for_token( $token ) as $file ) {
-			unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-		}
 	}
 }

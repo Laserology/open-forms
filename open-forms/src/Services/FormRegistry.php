@@ -1,12 +1,7 @@
 <?php
 /**
- * FormRegistry: keeps track of the quote forms created in the block editor.
- *
- * Every "Get a Quote" block carries a random form ID and a user editable name.
- * The block editor writes both into the post, this registry mirrors them so the
- * admin can label submissions and validate them against the form that was
- * actually shown. A form leaves the registry once its block is removed and no
- * other post still uses it; submissions already stored keep their snapshot.
+ * FormRegistry: mirrors the quote forms found in post content so the admin can
+ * label and validate submissions.
  */
 
 namespace OpenForms\Services;
@@ -87,9 +82,21 @@ class FormRegistry {
 	}
 
 	/**
-	 * Register or refresh a form found while rendering the block. Rendering is
-	 * the last chance to record a definition before a visitor submits, so the
-	 * render callback calls this too instead of relying on the post save alone.
+	 * A stored form ID, or the post based fallback older blocks rely on.
+	 *
+	 * @param string $id     Form ID.
+	 * @param int    $source Post ID.
+	 * @return string
+	 */
+	public static function resolve_id( string $id, int $source ): string {
+		$id = sanitize_key( $id );
+
+		return '' !== $id ? $id : ( $source > 0 ? 'form-' . $source : '' );
+	}
+
+	/**
+	 * Register or refresh a form found while rendering the block, so a cached
+	 * page can still be submitted before the post is saved again.
 	 *
 	 * @param string $id     Form ID.
 	 * @param string $name   Form name.
@@ -339,11 +346,7 @@ class FormRegistry {
 
 			if ( 'openforms/get-quote' === $block['blockName'] ) {
 				$attrs = isset( $block['attrs'] ) && is_array( $block['attrs'] ) ? $block['attrs'] : array();
-				$id    = isset( $attrs['formId'] ) ? sanitize_key( (string) $attrs['formId'] ) : '';
-
-				if ( '' === $id ) {
-					$id = 'form-' . $source;
-				}
+				$id = FormRegistry::resolve_id( isset( $attrs['formId'] ) ? (string) $attrs['formId'] : '', $source );
 
 				$fields = array();
 

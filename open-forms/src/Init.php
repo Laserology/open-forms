@@ -9,6 +9,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/Autoloader.php';
+
 class Init {
 
 	const MODULES = array(
@@ -20,37 +22,13 @@ class Init {
 	);
 
 	/**
-	 * Register autoloader for src/*.php classes and boot each module.
+	 * Register the autoloader and boot each module.
 	 */
 	public static function boot(): void {
-		// Register the autoloader for all files.
-		self::register_autoloader();
+		Autoloader::register( 'OpenForms\\', __DIR__ );
 
-		// Instantiate each modular component.
 		foreach ( self::MODULES as $module ) {
 			new $module();
 		}
-	}
-
-	/**
-	 * Simple class autoloader for src/ classes.
-	 */
-	private static function register_autoloader(): void {
-		spl_autoload_register( function ( string $class ): void {
-			$prefix = 'OpenForms\\';
-
-			if ( strncmp( $class, $prefix, strlen( $prefix ) ) !== 0 ) {
-				return;
-			}
-
-			$relative_class = substr( $class, strlen( $prefix ) );
-
-			// Map namespace to file path: Services\QuoteHandler -> src/Services/QuoteHandler.php
-			$file = dirname( __DIR__ ) . DIRECTORY_SEPARATOR . 'src' . DIRECTORY_SEPARATOR . str_replace( '\\', DIRECTORY_SEPARATOR, $relative_class ) . '.php';
-
-			if ( file_exists( $file ) ) {
-				require_once $file;
-			}
-		} );
 	}
 }

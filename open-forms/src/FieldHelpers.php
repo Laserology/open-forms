@@ -58,6 +58,26 @@ class FieldHelpers {
 	}
 
 	/**
+	 * The field types as a list for the block editors.
+	 *
+	 * @return array
+	 */
+	public static function types_for_js(): array {
+		$types = array();
+
+		foreach ( self::types() as $slug => $config ) {
+			$types[] = array(
+				'value'   => $slug,
+				'label'   => $config['label'],
+				'input'   => $config['input'],
+				'options' => ! empty( $config['options'] ),
+			);
+		}
+
+		return $types;
+	}
+
+	/**
 	 * Clean a newline separated option list into an array of labels.
 	 *
 	 * @param mixed $value Newline separated string or array of labels.
@@ -138,12 +158,9 @@ class FieldHelpers {
 
 		if ( 'file' === $type ) {
 			if ( $required && ! self::has_files( 'openforms', $input_key ) ) {
-				/* translators: %s: field name. Shown when a required file field is left empty. */
-				return array( sprintf( __( '%s is required.', 'open-forms' ), $name ) );
+				return array( self::required_message( $name ) );
 			}
 
-			// Run the same checks the move will run, so a file that cannot be
-			// stored blocks the add to cart instead of being dropped afterwards.
 			$error = self::upload_error( 'openforms', $input_key );
 
 			return '' === $error ? array() : array( self::upload_error_message( $error, $name ) );
@@ -153,38 +170,63 @@ class FieldHelpers {
 		$value = is_string( $value ) ? $value : '';
 
 		if ( $required && '' === trim( $value ) ) {
-			/* translators: %s: field name. Shown when a required field is left empty. */
-			return array( sprintf( __( '%s is required.', 'open-forms' ), $name ) );
+			return array( self::required_message( $name ) );
 		}
 
-		if ( '' !== trim( $value ) ) {
-			if ( 'url' === $type && ! filter_var( $value, FILTER_VALIDATE_URL ) ) {
-				/* translators: %s: field name. Shown when the value is not a well-formed URL. */
-				return array( sprintf( __( '%s is not a valid URL.', 'open-forms' ), $name ) );
-			}
+		$error = '' !== trim( $value ) ? self::value_error( $type, $value, $field ) : '';
 
-			if ( 'email' === $type && ! is_email( $value ) ) {
-				/* translators: %s: field name. Shown when the value is not a well-formed email address. */
-				return array( sprintf( __( '%s is not a valid email address.', 'open-forms' ), $name ) );
-			}
+		return '' === $error ? array() : array( $error );
+	}
 
-			if ( 'number' === $type && ! is_numeric( $value ) ) {
-				/* translators: %s: field name. Shown when the value is not numeric. */
-				return array( sprintf( __( '%s must be a number.', 'open-forms' ), $name ) );
-			}
+	/**
+	 * The message shown when a required field is empty.
+	 *
+	 * @param string $name Field name.
+	 * @return string
+	 */
+	private static function required_message( string $name ): string {
+		/* translators: %s: field name. Shown when a required field is left empty. */
+		return sprintf( __( '%s is required.', 'open-forms' ), $name );
+	}
 
-			if ( 'color' === $type && ! sanitize_hex_color( $value ) ) {
-				/* translators: %s: field name. Shown when the value is not a valid colour. */
-				return array( sprintf( __( '%s is not a valid colour.', 'open-forms' ), $name ) );
-			}
+	/**
+	 * The error for a non-empty value that does not match its type, or an empty
+	 * string when it is valid.
+	 *
+	 * @param string $type  Field type.
+	 * @param string $value Trimmed value.
+	 * @param array  $field Field definition.
+	 * @return string
+	 */
+	public static function value_error( string $type, string $value, array $field ): string {
+		$name = isset( $field['name'] ) ? (string) $field['name'] : '';
 
-			if ( 'select' === $type && ! empty( $field['options'] ) && ! in_array( $value, (array) $field['options'], true ) ) {
-				/* translators: %s: field name. Shown when a value is not one of the configured options. */
-				return array( sprintf( __( '%s must be one of the available options.', 'open-forms' ), $name ) );
-			}
+		if ( 'url' === $type && ! filter_var( $value, FILTER_VALIDATE_URL ) ) {
+			/* translators: %s: field name. Shown when the value is not a well-formed URL. */
+			return sprintf( __( '%s is not a valid URL.', 'open-forms' ), $name );
 		}
 
-		return array();
+		if ( 'email' === $type && ! is_email( $value ) ) {
+			/* translators: %s: field name. Shown when the value is not a well-formed email address. */
+			return sprintf( __( '%s is not a valid email address.', 'open-forms' ), $name );
+		}
+
+		if ( 'number' === $type && ! is_numeric( $value ) ) {
+			/* translators: %s: field name. Shown when the value is not numeric. */
+			return sprintf( __( '%s must be a number.', 'open-forms' ), $name );
+		}
+
+		if ( 'color' === $type && ! sanitize_hex_color( $value ) ) {
+			/* translators: %s: field name. Shown when the value is not a valid colour. */
+			return sprintf( __( '%s is not a valid colour.', 'open-forms' ), $name );
+		}
+
+		if ( 'select' === $type && ! empty( $field['options'] ) && ! in_array( $value, (array) $field['options'], true ) ) {
+			/* translators: %s: field name. Shown when a value is not one of the configured options. */
+			return sprintf( __( '%s must be one of the available options.', 'open-forms' ), $name );
+		}
+
+		return '';
 	}
 
 	/**
@@ -227,24 +269,15 @@ class FieldHelpers {
 	public static function sanitize_default( string $type, mixed $value, array $options = array() ): string {
 		$value = is_scalar( $value ) ? (string) $value : '';
 
-		switch ( $type ) {
-			case 'textarea':
-				return (string) sanitize_textarea_field( $value );
-			case 'email':
-				return (string) sanitize_email( $value );
-			case 'url':
-				return (string) esc_url_raw( $value );
-			case 'number':
-				return is_numeric( $value ) ? (string) $value : '';
-			case 'color':
-				return (string) sanitize_hex_color( $value );
-			case 'select':
-				return in_array( $value, $options, true ) ? $value : '';
-			case 'file':
-				return '';
-			default:
-				return (string) sanitize_text_field( $value );
+		if ( 'file' === $type ) {
+			return '';
 		}
+
+		if ( 'select' === $type ) {
+			return in_array( $value, $options, true ) ? $value : '';
+		}
+
+		return self::sanitize( $type, $value );
 	}
 
 	/**
@@ -275,6 +308,17 @@ class FieldHelpers {
 	}
 
 	/**
+	 * Delete every stored file for a token.
+	 *
+	 * @param string $token File token.
+	 */
+	public static function delete_file( string $token ): void {
+		foreach ( self::files_for_token( $token ) as $file ) {
+			unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		}
+	}
+
+	/**
 	 * The requester's IP address, used to rate limit public uploads.
 	 *
 	 * Forwarded headers are client controlled, so they are only used when a
@@ -302,11 +346,8 @@ class FieldHelpers {
 	}
 
 	/**
-	 * Path to the private uploads folder. Files stored here are never served
-	 * directly: the folder carries the server protection files, and content is
-	 * handed out through the authorized Download endpoint only. Hosts whose web
-	 * server ignores those files (Nginx, for example) can move the folder out of
-	 * the document root with the `openforms_upload_dir` filter.
+	 * Path to the private uploads folder, served only through Download. Hosts
+	 * that ignore the protection files can move it with `openforms_upload_dir`.
 	 *
 	 * @return string
 	 */
@@ -327,10 +368,8 @@ class FieldHelpers {
 	}
 
 	/**
-	 * Create the storage folder and make sure the server protection files are in
-	 * place. They are checked rather than written once, so a file that is deleted
-	 * later is restored on the next upload or download instead of silently leaving
-	 * the folder open over the web.
+	 * Create the folder and its protection files. They are re-checked on every
+	 * call so a deleted file is restored rather than leaving the folder open.
 	 *
 	 * @param string $dir Absolute path to the storage folder.
 	 */
@@ -412,8 +451,7 @@ class FieldHelpers {
 
 	/**
 	 * Why a submitted upload would be rejected, or an empty string when it can be
-	 * stored. Validation and the move both go through this, so a file that cannot
-	 * be stored blocks the submission instead of being dropped afterwards.
+	 * stored. Validation and the move both use this.
 	 *
 	 * @param string $group     $_FILES group name.
 	 * @param string $input_key Input name key inside the group.
