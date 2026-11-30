@@ -12,7 +12,7 @@ OpenForms is split into two plugins that live side by side in this repository:
 The base plugin has no WooCommerce dependency. The WooCommerce add-on reuses the base field engine, upload handling and download endpoint, so the two stay in step without duplicating the hard parts.
 
 - **Base version:** 1.2.0
-- **WooCommerce add-on version:** 1.0.0
+- **WooCommerce add-on version:** 1.1.6
 - **Base requires:** WordPress 6.3+, PHP 8.0+
 - **Add-on requires:** WordPress 6.3+, WooCommerce, OpenForms, PHP 8.0+
 - **License:** [GPL-2.0-or-later](LICENSE)
@@ -113,6 +113,19 @@ Insert the **Get a Quote** block into any post or page. It starts with a heading
 - The **Success Message** block is always visible in the editor so you can restyle and reposition it; on the frontend it only appears after a successful submission.
 - Submissions appear under **Quotes** in the admin. Deleting a form's block removes the form from the admin form filter; stored quotes keep their data.
 
+### 5. Designing the product form in the block editor
+
+> Requires the WooCommerce add-on and a site where products use the block editor, or a block theme with WooCommerce product templates.
+
+The fields come from `ProductForm`, but on **block templates** the block decides where they appear. Insert the **Product Form Preview** block where the fields should go, for example inside the Add to Cart + Options block, and move it around like any other block: the storefront renders the real, configured fields at that position.
+
+- The block shows one sample field at a time in the editor, switched with the **Variant** picker in the toolbar or sidebar, so each field type can be checked without changing the live form. Options come from `FieldHelpers::types()`, including types added through the `openforms_field_types` filter.
+- The preview uses the same classes and `frontend.css` as the storefront, with no placeholder content, so what is shown is what the product page renders.
+- The live form keeps the block's alignment (wide/full), spacing, colours, typography and border.
+- On block templates the fields are no longer printed by `woocommerce_before_add_to_cart_button` **when the block is placed in the template being rendered**, so they are not duplicated and cannot ignore the block's position. If the block is not found (template, referenced template part, or WooCommerce's add to cart part for the product type), the fields still print at the hook. Classic (PHP) templates always use the hook, and the `openforms_wc_product_form_hook` filter can override the decision.
+- When the block renders the fields, the hook still emits a hidden input. That keeps WooCommerce's Add to Cart + Options block on its regular `<form enctype="multipart/form-data">` submission instead of the Interactivity API, which only sends the product, quantity and variation and would drop every submitted value and upload. Fields that end up outside the form are tied to it with the HTML `form` attribute by `frontend.js`.
+- The block is only offered in the product editor, on product templates (`single-product`, `archive-product`, …) and in the `*-product-add-to-cart-with-options` template parts that hold the **Add to Cart + Options** inner blocks. The editor script is only enqueued on the product editor and Site Editor screens, and it registers the block only once one of those templates is open.
+
 ---
 
 ## How it works (developer perspective)
@@ -153,6 +166,8 @@ open-forms-for-wc/src/
 ├── ProductFields.php           Reads the enabled field list stored on a product or variation
 ├── Admin/
 │   └── ProductSettings.php     Product data tab + variation panel, persistence, admin JS
+├── Blocks/
+│   └── ProductFormPreview.php  Editor-only block that previews the product form fields
 ├── Frontend/
 │   └── ProductForm.php         Renders fields above the add-to-cart button
 ├── DTOs/
@@ -163,8 +178,9 @@ open-forms-for-wc/src/
     └── DownloadAccess.php      Grants shop-staff and cart-token access to private files
 open-forms-for-wc/assets/
 ├── js/admin.js                 Add/remove field rows (uses a hidden template row)
+├── js/editor.js                Product Form Preview block registration and variants picker
 ├── js/frontend.js              Shows/hides variation fields on found_variation
-└── css/                        admin.css, frontend.css
+└── css/                        admin.css, editor.css, frontend.css
 ```
 
 ### Shared field logic — `open-forms/src/FieldHelpers.php`
@@ -199,10 +215,20 @@ The `DataHelpers` class owns the JSON payload stored on cart items and order lin
 
 ### WooCommerce: Frontend rendering — `open-forms-for-wc/src/Frontend/ProductForm.php`
 
-- Hooks `woocommerce_before_add_to_cart_button` to output the fields above the add-to-cart button.
+- Hooks `woocommerce_before_add_to_cart_button` to output the fields above the add-to-cart button on classic templates. On block templates the hook stands down when `fields_are_placed()` finds the Product Form Preview block in the rendering template: the template content itself, any `core/template-part` it references, or WooCommerce's `{type}-product-add-to-cart-with-options` part. `openforms_wc_product_form_hook` can override that.
+- When the block renders the fields, the hook emits a hidden input instead. That is what tells WooCommerce's Add to Cart + Options block to use a normal form POST (with `enctype="multipart/form-data"`) rather than the Interactivity API, which only sends the product, quantity and variation.
+- `html_for()` is the single source of the markup, so the hook and the block cannot drift apart.
 - Renders **product-level fields** always. Field input names use `openforms[<key>]`.
 - For **variable products**, renders each variation's fields in a hidden `<div class="openforms-variation-fields" data-variation-id="…">`. Field names are prefixed with the variation ID (`openforms[<variation_id>_<key>]`) so they are unique.
-- `assets/js/frontend.js` listens to WooCommerce's `found_variation` / `reset_data` events to show and hide the variation-specific fields.
+- `assets/js/frontend.js` listens to WooCommerce's `found_variation` / `reset_data` events to show and hide the variation-specific fields. On block templates the fields and the add-to-cart form are sibling blocks, so `getScope()` also walks up to the nearest ancestor that contains the variation groups, and `associateFieldsWithForm()` sets the HTML `form` attribute on any block-rendered control that sits outside the form so it still submits.
+
+### WooCommerce: Block editor preview — `open-forms-for-wc/src/Blocks/ProductFormPreview.php`
+
+- Registers `openforms/wc-product-preview`, a dynamic block: in the editor it shows the variant preview from `assets/js/editor.js`, and on the storefront `render()` outputs `ProductForm::html_for()` wrapped in the block's own attributes, so alignment, spacing, colours and border follow the block.
+- `assets/js/editor.js` registers the block once the editor is on a product area: the `product` post type, or a template/template part whose slug contains `product` or `add-to-cart` (which covers `single-product` and the `*-product-add-to-cart-with-options` parts). It reads the slug from `core/editor`'s `getEditedPostSlug()`, because the template ID can be numeric for customised templates. A missing or numeric slug fails open, since the PHP side already limits the script to the product editor and Site Editor screens.
+- The preview reuses the storefront markup: a `.openforms-fields` group containing one `<p class="openforms-field">` with the same label and input classes as `FieldHelpers::render()`. `editor.css` only disables pointer events on the control so clicks select the block.
+- The preview styles are enqueued on `enqueue_block_assets`, not `enqueue_block_editor_assets`: the editor canvas is an iframe and WordPress only collects assets enqueued during `enqueue_block_assets` (plus block `editorStyle` handles) into it. An `is_admin()` guard keeps them off the storefront.
+- The **Variant** picker is built from `FieldHelpers::types()`, localised with each type's label and native `input`. One `variant` attribute stores the current type; an unknown value falls back to the first registered type.
 
 ### WooCommerce: Cart & checkout lifecycle — `open-forms-for-wc/src/Services/CartHandler.php`
 

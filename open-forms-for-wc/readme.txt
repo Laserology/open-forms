@@ -4,7 +4,7 @@ Tags: woocommerce, forms, product fields, product options, file uploads
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.0.0
+Stable tag: 1.1.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Requires Plugins: woocommerce, open-forms
@@ -46,7 +46,37 @@ Uploads are stored in the private `openforms` folder managed by the base plugin 
 
 Yes. Product-level fields apply to every variation, and each variation can also have its own fields that appear when that variation is selected.
 
+= Can I preview the fields while designing the product page? =
+
+Yes. Insert the **Product Form Preview** block where the fields should appear, for example inside the Add to Cart + Options block. On block themes the block places the live fields at that position, so moving it inside a group or further down the template moves the real form too. A variant picker in the block toolbar or sidebar switches the single field shown in the editor, so each field type can be checked without changing the live form.
+
 == Changelog ==
+
+= 1.1.6 =
+* Fix file upload fields (and any other submitted values) being rejected as required when the Product Form Preview block renders the fields on the Add to Cart + Options block. WooCommerce's Interactivity API submission only sends the product, quantity and variation, so the plugin now keeps the add to cart area on its regular `<form enctype="multipart/form-data">` submission whenever the block renders the fields.
+* Fields placed outside the add to cart form are associated with it through the HTML `form` attribute, so they are submitted too.
+
+= 1.1.5 =
+* Only skip the `woocommerce_before_add_to_cart_button` output when the Product Form Preview block is actually in the template being rendered (the template itself, a referenced template part, or WooCommerce's add to cart template part for the product type). If the block is not there, the fields still print at the hook instead of disappearing.
+
+= 1.1.4 =
+* On block templates the Product Form Preview block now renders the real, configured fields at the position it was placed in, instead of the fields always being printed above the add to cart button.
+* Skip the `woocommerce_before_add_to_cart_button` output on block templates so the fields are not duplicated. `openforms_wc_product_form_hook` can restore it.
+* Variation fields keep toggling when the block and the add to cart form are separate blocks.
+
+= 1.1.3 =
+* Fix a JavaScript error that stopped the Product Form Preview block from registering once its template loaded. `wp.data` has no `unsubscribe()`; the function returned by `subscribe()` is used instead.
+
+= 1.1.2 =
+* Restrict the Product Form Preview block to product templates, the add to cart template parts and the product editor again.
+* Show one field at a time, switched from the block toolbar or sidebar, instead of every field type at once.
+* Match the storefront markup and styles exactly: the preview no longer uses disabled inputs, full-width overrides, a column layout or a mock add to cart button.
+
+= 1.1.1 =
+* Fix the Product Form Preview block not appearing in the Site Editor. It now registers as soon as its editor script loads, instead of guessing the edited template first. The asset version was also bumped so the corrected script is not served from cache.
+
+= 1.1.0 =
+* Add a **Product Form Preview** block for the product editor and WooCommerce product templates. It mirrors the fields shown above the add to cart button, so their layout and styling can be worked out in the block editor, with a variants picker for every field type. The block is editor only; the storefront still renders the real fields.
 
 = 1.0.0 =
 * Split the WooCommerce product option forms out of the OpenForms plugin into their own add-on.

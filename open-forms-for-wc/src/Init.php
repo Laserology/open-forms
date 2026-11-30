@@ -13,6 +13,7 @@ class Init {
 
 	const MODULES = array(
 		Admin\ProductSettings::class,
+		Blocks\ProductFormPreview::class,
 		Frontend\ProductForm::class,
 		Services\CartHandler::class,
 		DTOs\OrderFormData::class,
