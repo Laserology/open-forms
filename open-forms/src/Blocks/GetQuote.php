@@ -1,9 +1,7 @@
 <?php
 /**
- * GetQuote: the "Get a Quote" block. Registered in PHP with a server-side
- * render callback. The heading, subheading, fields and submit button are inner
- * blocks, so the whole form edits like native WordPress blocks. Submissions are
- * handled by QuoteHandler.
+ * GetQuote: the "Get a Quote" block and its inner field blocks, rendered
+ * server-side. Submissions are handled by QuoteHandler.
  */
 
 namespace OpenForms\Blocks;
@@ -18,11 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * Registers the form, field and success message blocks and renders them.
- *
- * Each form carries a random ID and a user editable name, so submissions can be
- * grouped and labelled in the admin. Fields are generic input types (text,
- * number, colour, file, dropdown, …) with their own label and properties
- * instead of a fixed set of quote-specific inputs.
+ * Fields are generic input types configured per block.
  */
 class GetQuote {
 
@@ -267,29 +261,10 @@ class GetQuote {
 			'openforms-quote-editor',
 			'openformsQuote',
 			array(
-				'fieldTypes'     => $this->field_types(),
+				'fieldTypes'     => FieldHelpers::types_for_js(),
 				'successMessage' => self::success_message(),
 			)
 		);
-	}
-
-	/**
-	 * The field types the editor can pick from, built from the shared registry.
-	 *
-	 * @return array
-	 */
-	private function field_types(): array {
-		$types = array();
-
-		foreach ( FieldHelpers::types() as $slug => $config ) {
-			$types[] = array(
-				'value'   => $slug,
-				'label'   => $config['label'],
-				'options' => ! empty( $config['options'] ),
-			);
-		}
-
-		return $types;
 	}
 
 	/**
@@ -421,13 +396,7 @@ class GetQuote {
 			return '';
 		}
 
-		$form_id = sanitize_key( (string) $block->context['openforms/formId'] );
-
-		// Older forms rendered their fields under a post based fallback ID.
-		if ( '' === $form_id ) {
-			$source  = (int) get_the_ID();
-			$form_id = $source > 0 ? 'form-' . $source : '';
-		}
+		$form_id = FormRegistry::resolve_id( (string) $block->context['openforms/formId'], (int) get_the_ID() );
 
 		if ( '' === $form_id || 'success' !== $this->notice_type() ) {
 			return '';
@@ -507,13 +476,7 @@ class GetQuote {
 	 * @return string
 	 */
 	private function form_id( array $attributes, int $source ): string {
-		$id = isset( $attributes['formId'] ) ? sanitize_key( (string) $attributes['formId'] ) : '';
-
-		if ( '' === $id && $source > 0 ) {
-			$id = 'form-' . $source;
-		}
-
-		return $id;
+		return FormRegistry::resolve_id( isset( $attributes['formId'] ) ? (string) $attributes['formId'] : '', $source );
 	}
 
 	/**

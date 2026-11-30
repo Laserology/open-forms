@@ -241,28 +241,16 @@ class ProductSettings {
 				}
 
 				$name = isset( $field['name'] ) ? sanitize_text_field( $field['name'] ) : '';
-				$type = isset( $field['type'] ) && is_string( $field['type'] ) ? $field['type'] : 'text';
-
-				if ( ! isset( FieldHelpers::types()[ $type ] ) ) {
-					$type = 'text';
-				}
 
 				if ( '' === $name ) {
 					continue;
 				}
 
-				$options = 'select' === $type ? FieldHelpers::options( isset( $field['options'] ) ? $field['options'] : array() ) : array();
+				$clean             = ProductFields::clean( $field, sanitize_title( $name ) . '-' . ( (int) $i + 1 ) );
+				$clean['required'] = $clean['required'] ? 'yes' : '';
 
-				$clean = array(
-					'key'      => sanitize_title( $name ) . '-' . ( (int) $i + 1 ),
-					'name'     => $name,
-					'type'     => $type,
-					'required' => ! empty( $field['required'] ) ? 'yes' : '',
-					'default'  => FieldHelpers::sanitize_default( $type, isset( $field['default'] ) ? $field['default'] : '', $options ),
-				);
-
-				if ( 'select' === $type ) {
-					$clean['options'] = $options;
+				if ( 'select' !== $clean['type'] ) {
+					unset( $clean['options'] );
 				}
 
 				$fields[] = $clean;

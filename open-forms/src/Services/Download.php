@@ -83,31 +83,9 @@ class Download {
 			return true;
 		}
 
-		$quote_id = $this->quote_id_for_token( $token );
+		$quote_id = QuoteHandler::quote_id_for_token( $token );
 
 		return $quote_id > 0 && current_user_can( 'edit_post', $quote_id );
-	}
-
-	/**
-	 * The quote that owns a file token, or 0 when no quote references it. The
-	 * token is random, so matching it anywhere in the stored file details is
-	 * enough to identify the quote holding it.
-	 *
-	 * @param string $token File token.
-	 * @return int
-	 */
-	private function quote_id_for_token( string $token ): int {
-		global $wpdb;
-
-		$post_id = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			$wpdb->prepare(
-				"SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_value LIKE %s LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				QuoteHandler::FILE_META,
-				'%' . $wpdb->esc_like( $token ) . '%'
-			)
-		);
-
-		return (int) $post_id;
 	}
 
 	/**

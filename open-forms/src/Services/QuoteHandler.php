@@ -1,10 +1,6 @@
 <?php
 /**
- * QuoteHandler: quote submissions. Stores get a quote submissions as a private
- * post type and provides the admin viewer (list columns and a detail meta box).
- *
- * Every submission belongs to a quote form from FormRegistry, so the fields
- * shown in the admin are whatever that form defined rather than a fixed set.
+ * QuoteHandler: quote submissions and their admin viewer.
  */
 
 namespace OpenForms\Services;
@@ -43,10 +39,8 @@ class QuoteHandler {
 	}
 
 	/**
-	 * The file types accepted as a quote attachment, as an extension => mime map
-	 * for wp_check_filetype_and_ext(). Kept deliberately narrow: a quote only
-	 * needs a document or an image, and a form that anyone can submit should not
-	 * accept everything the site happens to allow.
+	 * The file types accepted as a quote attachment (extension => mime).
+	 * Deliberately narrow, since anyone can submit the form.
 	 *
 	 * @return array
 	 */
@@ -72,12 +66,8 @@ class QuoteHandler {
 	}
 
 	/**
-	 * How long a requester must wait between quotes, in seconds. A value of 0
-	 * disables the limit.
-	 *
-	 * The cooldown covers every submission, not just ones with an attachment, so
-	 * an unauthenticated form cannot be used to fill the disk or flood the store
-	 * owner with notification mail.
+	 * Seconds a requester must wait between quotes; 0 disables the limit. Every
+	 * submission is covered, so the form cannot be used to flood mail or disk.
 	 *
 	 * @return int Minimum number of seconds between quotes.
 	 */
@@ -135,6 +125,26 @@ class QuoteHandler {
 		 * @param int $bytes Maximum combined size in bytes.
 		 */
 		return (int) apply_filters( 'openforms_quote_notification_max_attachment_size', 10 * MB_IN_BYTES );
+	}
+
+	/**
+	 * The quote that references a file token, or 0 when none does.
+	 *
+	 * @param string $token File token.
+	 * @return int
+	 */
+	public static function quote_id_for_token( string $token ): int {
+		global $wpdb;
+
+		$post_id = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$wpdb->prepare(
+				"SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = %s AND meta_value LIKE %s LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				self::FILE_META,
+				'%' . $wpdb->esc_like( $token ) . '%'
+			)
+		);
+
+		return (int) $post_id;
 	}
 
 	/**
@@ -203,13 +213,7 @@ class QuoteHandler {
 		$data = isset( $_POST['openforms_quote'] ) && is_array( $_POST['openforms_quote'] ) ? wp_unslash( $_POST['openforms_quote'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each field is sanitized individually below.
 
 		$source  = isset( $data['source'] ) ? absint( $data['source'] ) : 0;
-		$form_id = isset( $data['form'] ) && is_string( $data['form'] ) ? sanitize_key( $data['form'] ) : '';
-
-		// A page cached before forms were identified posts no form ID; its source
-		// post still points at the form that rendered it.
-		if ( '' === $form_id && $source > 0 ) {
-			$form_id = 'form-' . $source;
-		}
+		$form_id = FormRegistry::resolve_id( isset( $data['form'] ) && is_string( $data['form'] ) ? $data['form'] : '', $source );
 
 		// Rebuild a missing definition from the post that rendered the form.
 		if ( '' !== $form_id && ! FormRegistry::exists( $form_id ) && $source > 0 ) {
@@ -275,24 +279,11 @@ class QuoteHandler {
 			$value = isset( $data[ $key ] ) && is_string( $data[ $key ] ) ? trim( $data[ $key ] ) : '';
 
 			if ( '' !== $value ) {
-				if ( 'email' === $type && ! is_email( $value ) ) {
-					$fail();
-				}
-
-				if ( 'url' === $type && ! filter_var( $value, FILTER_VALIDATE_URL ) ) {
-					$fail();
-				}
-
-				if ( 'number' === $type && ! is_numeric( $value ) ) {
-					$fail();
-				}
-
-				if ( 'color' === $type && ! sanitize_hex_color( $value ) ) {
-					$fail();
-				}
-
+				// An unknown dropdown value is dropped rather than rejected.
 				if ( 'select' === $type && ! in_array( $value, (array) $field['options'], true ) ) {
 					$value = '';
+				} elseif ( '' !== FieldHelpers::value_error( $type, $value, $field ) ) {
+					$fail();
 				}
 
 				if ( 'email' === $type && '' === $reply_to ) {
@@ -568,12 +559,8 @@ class QuoteHandler {
 	}
 
 	/**
-	 * The transient key a requester's cooldown is stored under, or an empty string
-	 * when the limit does not apply to them. It applies to anonymous submissions
-	 * only: it is skipped when the interval is disabled, when the IP is unknown,
-	 * and for logged in users who can already publish content (which also keeps
-	 * the form usable while testing). The IP is hashed, so no address is written
-	 * to the database.
+	 * The cooldown transient key, or an empty string when the limit does not
+	 * apply. Editors are skipped so the form stays usable while testing.
 	 *
 	 * @return string
 	 */

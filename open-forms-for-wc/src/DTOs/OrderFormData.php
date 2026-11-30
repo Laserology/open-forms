@@ -78,7 +78,7 @@ class OrderFormData {
 				foreach ( $data as $entry ) {
 					echo '<tr>';
 					echo '<th>' . esc_html( $entry['field_name'] ) . '</th>';
-					echo '<td>' . ( 'file' === $entry['type'] ? DataHelpers::render_file( $entry, true, true ) : esc_html( $entry['value'] ) ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Both branches return escaped markup.
+					echo '<td>' . DataHelpers::render_entry( $entry, true, true ) . '</td>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- render_entry() returns escaped markup.
 					echo '</tr>';
 				}
 
@@ -148,7 +148,7 @@ class OrderFormData {
 			// Files are shown without a link: the download endpoint only
 			// serves them while the token is still in the cart or to shop
 			// staff, so a customer-facing link would fail after checkout.
-			$value = 'file' === $entry['type'] ? DataHelpers::render_file( $entry, false, true ) : esc_html( $entry['value'] );
+			$value = DataHelpers::render_entry( $entry, false, true );
 			$rows .= '<tr><th>' . esc_html( $entry['field_name'] ) . '</th><td>' . $value . '</td></tr>';
 		}
 

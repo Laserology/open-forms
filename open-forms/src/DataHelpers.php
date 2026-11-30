@@ -63,4 +63,16 @@ class DataHelpers {
 
 		return '<a href="' . esc_url( $entry['file_url'] ) . '" target="_blank" rel="noopener">' . $name . '</a>' . $size;
 	}
+
+	/**
+	 * Render any entry, using the file renderer for uploaded files.
+	 *
+	 * @param array $entry     Decoded entry.
+	 * @param bool  $with_link Whether to link a file to the download endpoint.
+	 * @param bool  $with_size Whether to append a file's formatted size.
+	 * @return string
+	 */
+	public static function render_entry( array $entry, bool $with_link = true, bool $with_size = false ): string {
+		return 'file' === $entry['type'] ? self::render_file( $entry, $with_link, $with_size ) : esc_html( $entry['value'] );
+	}
 }

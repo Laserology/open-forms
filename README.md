@@ -188,13 +188,16 @@ open-forms-for-wc/assets/
 The `FieldHelpers` class is the single source of truth for fields, used by both plugins:
 
 - `FieldHelpers::types()` — returns the registered field types. Wrapped in the `openforms_field_types` filter. The generic types are One-line text, Multi-line text, Email, URL, Phone number, Number, Password, Colour, Date, Time, File upload and Dropdown; each maps to a native input type. Dropdown fields carry their own option list through `FieldHelpers::options()`.
+- `FieldHelpers::types_for_js()` — the same list shaped for the block editors (`value`, `label`, `input`, `options`).
 - `FieldHelpers::render( $input_key, $field )` — outputs the label + input markup.
-- `FieldHelpers::validate( $input_key, $field )` — returns an array of error messages (required check, URL/email/number format, file upload errors).
+- `FieldHelpers::validate( $input_key, $field )` — returns an array of error messages (required check, URL/email/number format, file upload errors). The per-type format check lives in `value_error()` so the quote handler can reuse it.
+- `FieldHelpers::value_error( $type, $value, $field )` — the format error for a single value, or an empty string when valid.
 - `FieldHelpers::sanitize( $type, $value )` — type-aware sanitization of submitted values.
 - `FieldHelpers::sanitize_default( $type, $value, $options )` — cleans the authored default value for a field (dropdowns must match their options; files have none).
 - `FieldHelpers::upload_files( $group, $input_key, $mimes )` — validates and moves uploaded files into the private `openforms` uploads folder after WordPress filetype checks, storing them under a random token and returning file details (token, name, download url, path, size).
 - `FieldHelpers::upload_error()` / `upload_error_message()` / `upload_name()` — the shared upload checks and human-readable errors.
 - `FieldHelpers::is_valid_token( $token )` / `FieldHelpers::files_for_token( $token )` — shared token validation and file lookup used by the download endpoint and cleanup.
+- `FieldHelpers::delete_file( $token )` — deletes the stored file(s) for a token; both cleanup services use it.
 
 ### Shared payload helpers — `open-forms/src/DataHelpers.php`
 
@@ -203,6 +206,7 @@ The `DataHelpers` class owns the JSON payload stored on cart items and order lin
 - `DataHelpers::decode( $json )` — decodes `openforms_data` into an array, returning an empty array when it is missing or not valid JSON.
 - `DataHelpers::file_tokens( $data )` — the file tokens referenced by a decoded payload.
 - `DataHelpers::render_file( $entry, $with_link, $with_size )` — renders a file entry's value (name, optional download link and formatted size).
+- `DataHelpers::render_entry( $entry, $with_link, $with_size )` — renders any entry, using the file renderer for files.
 
 ### WooCommerce: Admin configuration — `open-forms-for-wc/src/Admin/ProductSettings.php`
 
@@ -211,7 +215,7 @@ The `DataHelpers` class owns the JSON payload stored on cart items and order lin
 - Saves config via `woocommerce_process_product_meta` and `woocommerce_save_product_variation` into post meta:
   - `_openforms_enabled` → `'yes'` / `'no'`
   - `_openforms_fields` → array of `{ key, name, type, required, default, options }` (`options` only for dropdowns)
-- Field keys are generated from a sanitized title plus a running index (`sanitize_title( $name ) . '-' . $i`).
+- Field keys are generated from a sanitized title plus a running index (`sanitize_title( $name ) . '-' . $i`). The same normalisation (`ProductFields::clean()`) is used when the meta is read back, so the save and read paths cannot drift.
 
 ### WooCommerce: Frontend rendering — `open-forms-for-wc/src/Frontend/ProductForm.php`
 
@@ -228,7 +232,7 @@ The `DataHelpers` class owns the JSON payload stored on cart items and order lin
 - `assets/js/editor.js` registers the block once the editor is on a product area: the `product` post type, or a template/template part whose slug contains `product` or `add-to-cart` (which covers `single-product` and the `*-product-add-to-cart-with-options` parts). It reads the slug from `core/editor`'s `getEditedPostSlug()`, because the template ID can be numeric for customised templates. A missing or numeric slug fails open, since the PHP side already limits the script to the product editor and Site Editor screens.
 - The preview reuses the storefront markup: a `.openforms-fields` group containing one `<p class="openforms-field">` with the same label and input classes as `FieldHelpers::render()`. `editor.css` only disables pointer events on the control so clicks select the block.
 - The preview styles are enqueued on `enqueue_block_assets`, not `enqueue_block_editor_assets`: the editor canvas is an iframe and WordPress only collects assets enqueued during `enqueue_block_assets` (plus block `editorStyle` handles) into it. An `is_admin()` guard keeps them off the storefront.
-- The **Variant** picker is built from `FieldHelpers::types()`, localised with each type's label and native `input`. One `variant` attribute stores the current type; an unknown value falls back to the first registered type.
+- The **Variant** picker is built from `FieldHelpers::types_for_js()`, localised with each type's label and native `input`. One `variant` attribute stores the current type; an unknown value falls back to the first registered type.
 
 ### WooCommerce: Cart & checkout lifecycle — `open-forms-for-wc/src/Services/CartHandler.php`
 
