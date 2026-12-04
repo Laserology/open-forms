@@ -131,6 +131,37 @@ function is_email( mixed $email ): bool {
 	return (bool) filter_var( (string) $email, FILTER_VALIDATE_EMAIL );
 }
 
+/** Mirrors WordPress's Disallowed Comment Keys check. */
+function wp_check_comment_disallowed_list( string $author, string $email, string $url, string $comment, string $user_ip = '', string $user_agent = '' ): bool {
+	$keys = trim( (string) get_option( 'disallowed_keys', '' ) );
+
+	if ( '' === $keys ) {
+		return false;
+	}
+
+	$haystacks = array( $author, $email, $url, $comment, $user_ip, $user_agent );
+
+	foreach ( preg_split( '/\r\n|\r|\n/', $keys ) ?: array() as $key ) {
+		$key = trim( $key );
+
+		if ( '' === $key ) {
+			continue;
+		}
+
+		foreach ( $haystacks as $haystack ) {
+			if ( '' !== $haystack && false !== stripos( $haystack, $key ) ) {
+				return true;
+			}
+		}
+	}
+
+	return false;
+}
+
+function wp_blacklist_check( string $author, string $email, string $url, string $comment, string $user_ip = '', string $user_agent = '' ): bool {
+	return wp_check_comment_disallowed_list( $author, $email, $url, $comment, $user_ip, $user_agent );
+}
+
 function wp_unslash( mixed $value ): mixed {
 	if ( is_array( $value ) ) {
 		return array_map( 'wp_unslash', $value );

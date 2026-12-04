@@ -2,7 +2,9 @@
 
 use OpenForms\Services\QuoteHandler;
 use function OpenFormsTests\TestSupport\assert_contains;
+use function OpenFormsTests\TestSupport\assert_false;
 use function OpenFormsTests\TestSupport\assert_same;
+use function OpenFormsTests\TestSupport\assert_true;
 
 function test_quote_attachment_mimes_and_accept(): void {
 	$mimes = QuoteHandler::attachment_mimes();
@@ -62,4 +64,27 @@ function test_quote_id_for_token_returns_int(): void {
 	$GLOBALS['wpdb']->return = null;
 
 	assert_same( 0, QuoteHandler::quote_id_for_token( str_repeat( 'a', 32 ) ) );
+}
+
+function test_quote_disallowed_keys_detect_spam(): void {
+	$handler = new QuoteHandler();
+	$is_spam = new ReflectionMethod( QuoteHandler::class, 'is_spam' );
+	$is_spam->setAccessible( true );
+
+	$entries = array(
+		array( 'key' => 'name', 'label' => 'Name', 'type' => 'text', 'value' => 'Alice', 'preview' => true ),
+		array( 'key' => 'message', 'label' => 'Message', 'type' => 'textarea', 'value' => 'Cheap SEO backlinks for sale', 'preview' => false ),
+		array( 'key' => 'file', 'label' => 'File', 'type' => 'file', 'value' => '', 'preview' => false ),
+	);
+
+	assert_false( $is_spam->invoke( $handler, $entries, 'alice@example.test', 'Alice' ) );
+
+	update_option( 'disallowed_keys', "casino\nSEO backlinks" );
+	assert_true( $is_spam->invoke( $handler, $entries, 'alice@example.test', 'Alice' ) );
+
+	update_option( 'disallowed_keys', 'spam@example.test' );
+	assert_true( $is_spam->invoke( $handler, $entries, 'spam@example.test', 'Alice' ) );
+
+	update_option( 'disallowed_keys', 'unrelated-term' );
+	assert_false( $is_spam->invoke( $handler, $entries, 'alice@example.test', 'Alice' ) );
 }

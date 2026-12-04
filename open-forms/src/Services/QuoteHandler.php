@@ -25,6 +25,13 @@ class QuoteHandler {
 	const FILE_META = '_openforms_quote_file';
 
 	/**
+	 * Post meta flagging a quote that matched the Disallowed Comment Keys.
+	 *
+	 * @var string
+	 */
+	const SPAM_META = '_openforms_quote_spam';
+
+	/**
 	 * Constructor.
 	 */
 	public function __construct() {
@@ -36,6 +43,7 @@ class QuoteHandler {
 		add_action( 'restrict_manage_posts', array( $this, 'form_filter' ) );
 		add_action( 'pre_get_posts', array( $this, 'filter_query' ) );
 		add_action( 'add_meta_boxes', array( $this, 'add_meta_box' ) );
+		add_filter( 'display_post_states', array( $this, 'post_states' ), 10, 2 );
 	}
 
 	/**
@@ -316,6 +324,9 @@ class QuoteHandler {
 			$primary = wp_html_excerpt( $primary, 60, '…' );
 		}
 
+		// A match is still stored for review, but flagged and never mailed.
+		$spam = $this->is_spam( $entries, $reply_to, $primary );
+
 		$post_id = wp_insert_post(
 			array(
 				'post_type'   => 'openforms_quote',
@@ -342,11 +353,18 @@ class QuoteHandler {
 			update_post_meta( $post_id, '_openforms_quote_source', $source );
 		}
 
+		if ( $spam ) {
+			update_post_meta( $post_id, self::SPAM_META, 1 );
+		}
+
 		// Claim the cooldown only now that the quote is stored, so a submission
 		// that fails validation or upload does not lock the visitor out.
 		$this->throttle();
 
-		$this->notify( $post_id, $reply_to );
+		// Only send emails for non-spam.
+		if ( ! $spam ) {
+			$this->notify( $post_id, $reply_to );
+		}
 
 		wp_safe_redirect(
 			add_query_arg(
@@ -537,6 +555,40 @@ class QuoteHandler {
 	}
 
 	/**
+	 * Whether a submission matches the Disallowed Comment Keys (Settings > Discussion).
+	 *
+	 * @param array  $entries  Stored entries.
+	 * @param string $reply_to Address supplied by an email field, if any.
+	 * @param string $author   Value used as the quote title.
+	 * @return bool
+	 */
+	private function is_spam( array $entries, string $reply_to, string $author ): bool {
+		$parts = array();
+
+		foreach ( $entries as $entry ) {
+			if ( 'file' !== $entry['type'] && '' !== trim( (string) $entry['value'] ) ) {
+				$parts[] = (string) $entry['value'];
+			}
+		}
+
+		$content = implode( "\n", $parts );
+		$ip      = FieldHelpers::client_ip();
+		$agent   = isset( $_SERVER['HTTP_USER_AGENT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) : '';
+
+		// WordPress 5.5 renamed the helper.
+		if ( function_exists( 'wp_check_comment_disallowed_list' ) ) {
+			$spam = wp_check_comment_disallowed_list( $author, $reply_to, '', $content, $ip, $agent );
+		} elseif ( function_exists( 'wp_blacklist_check' ) ) {
+			$spam = wp_blacklist_check( $author, $reply_to, '', $content, $ip, $agent );
+		} else {
+			$spam = false;
+		}
+
+		/** Filters whether a quote submission is treated as spam. */
+		return (bool) apply_filters( 'openforms_quote_is_spam', $spam, $entries );
+	}
+
+	/**
 	 * Whether the requester has submitted a quote too recently.
 	 *
 	 * @return bool
@@ -595,6 +647,15 @@ class QuoteHandler {
 		}
 
 		return $new;
+	}
+
+	/** Show a Spam state beside the quote title in the admin list. */
+	public function post_states( array $states, \WP_Post $post ): array {
+		if ( 'openforms_quote' === $post->post_type && (int) get_post_meta( $post->ID, self::SPAM_META, true ) ) {
+			$states['openforms_spam'] = __( 'Spam', 'open-forms' );
+		}
+
+		return $states;
 	}
 
 	/**
@@ -740,6 +801,10 @@ class QuoteHandler {
 		$entries   = $this->entries( $post->ID );
 		$files     = $this->file_groups( $post->ID );
 		$source    = (int) get_post_meta( $post->ID, '_openforms_quote_source', true );
+
+		if ( (int) get_post_meta( $post->ID, self::SPAM_META, true ) ) {
+			echo '<p><strong>' . esc_html__( 'This quote matched the Disallowed Comment Keys and was saved as spam. No notification email was sent.', 'open-forms' ) . '</strong></p>';
+		}
 
 		echo '<table class="widefat striped">';
 		echo '<tbody>';
