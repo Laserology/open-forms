@@ -45,6 +45,7 @@ Yes. Forms are identified by a random ID stored in the block, so the same form d
 == Changelog ==
 
 = 1.2.0 =
+* Quote submissions are checked against the Disallowed Comment Keys; matches are still stored but flagged as spam and send no notification email.
 * Split the WooCommerce product integration into the separate "OpenForms for WooCommerce" add-on.
 * The base plugin now provides the quote form builder, the shared field engine and private file handling without requiring WooCommerce.
 
